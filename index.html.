@@ -1,0 +1,2361 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Chiến Cơ Vũ Trụ - Space Shooter</title>
+    <style>
+        /* Thiết lập toàn màn hình không cuộn trang và chống chọn văn bản */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050814;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            background: radial-gradient(circle at 50% 22%, #131f44 0%, #070b18 65%, #04060e 100%);
+        }
+
+        /* HUD siêu gọn khi vào trận: chỉ HP, Tiền ($), Vòng + Âm thanh, Tạm dừng, Reset, Mở đầu */
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 10;
+            display: none;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 10px 12px;
+            pointer-events: none;
+        }
+
+        #hud.active {
+            display: flex;
+        }
+
+        .hud-col-left,
+        .hud-col-right {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            pointer-events: auto;
+        }
+
+        .hud-col-right {
+            align-items: flex-end;
+        }
+
+        .hud-pill {
+            background: rgba(10, 16, 34, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            backdrop-filter: blur(6px);
+            border-radius: 10px;
+            padding: 5px 9px;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.2;
+            color: #f8fafc;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        }
+
+        .hp-wrap {
+            width: 124px;
+        }
+
+        .hp-bar-bg {
+            flex: 1;
+            height: 8px;
+            background: rgba(15, 23, 42, 0.95);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .hp-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ef4444 0%, #f59e0b 50%, #22c55e 100%);
+            transition: width 0.12s linear;
+        }
+
+        .hud-stats-row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .hud-btn-row {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .hud-btn {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #e2e8f0;
+            border-radius: 9px;
+            padding: 5px 8px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .hud-btn:hover {
+            background: rgba(30, 41, 59, 0.95);
+            border-color: rgba(125, 211, 252, 0.55);
+        }
+
+        .hud-btn:active {
+            transform: scale(0.95);
+        }
+
+        .hud-btn.danger {
+            border-color: rgba(248, 113, 113, 0.45);
+            color: #fecaca;
+        }
+
+        /* Thanh máu Boss nổi gọn phía trên khi Boss xuất hiện */
+        #bossHud {
+            position: fixed;
+            top: 56px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(330px, 74vw);
+            z-index: 10;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            background: rgba(15, 10, 24, 0.84);
+            border: 1px solid rgba(244, 63, 94, 0.48);
+            border-radius: 10px;
+            padding: 6px 10px;
+            pointer-events: none;
+        }
+
+        #bossHud.active {
+            display: flex;
+        }
+
+        .boss-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 800;
+            color: #fda4af;
+        }
+
+        .boss-hp-track {
+            width: 100%;
+            height: 7px;
+            background: rgba(30, 12, 24, 0.95);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .boss-hp-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #e11d48, #f97316, #facc15);
+            transition: width 0.1s linear;
+        }
+
+        /* Lớp phủ màn hình mở đầu, tạm dừng & kết thúc */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(4, 7, 16, 0.45);
+            backdrop-filter: blur(2px);
+        }
+
+        .overlay-screen.active {
+            display: flex;
+        }
+
+        .start-card {
+            width: 100%;
+            max-width: 520px;
+            max-height: 92vh;
+            overflow-y: auto;
+            background: rgba(10, 16, 34, 0.9);
+            border: 1px solid rgba(125, 211, 252, 0.28);
+            border-radius: 18px;
+            padding: 18px 15px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            text-align: center;
+        }
+
+        .game-title {
+            font-size: clamp(22px, 5vw, 30px);
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            background: linear-gradient(90deg, #38bdf8, #a78bfa, #f472b6);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .wallet-strip {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            width: 100%;
+        }
+
+        .wallet-badge {
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            color: #6ee7b7;
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .record-badge {
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(125, 211, 252, 0.35);
+            color: #7dd3fc;
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .test-money-btn {
+            background: rgba(245, 158, 11, 0.18);
+            border: 1px solid rgba(251, 191, 36, 0.55);
+            color: #fde68a;
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.15s ease;
+        }
+
+        .test-money-btn:hover {
+            background: rgba(245, 158, 11, 0.32);
+        }
+
+        .test-money-btn:active {
+            transform: scale(0.95);
+        }
+
+        .reset-save-btn {
+            background: rgba(239, 68, 68, 0.16);
+            border: 1px solid rgba(248, 113, 113, 0.45);
+            color: #fecaca;
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.15s ease;
+        }
+
+        .reset-save-btn:hover {
+            background: rgba(239, 68, 68, 0.28);
+        }
+
+        .reset-save-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Nút BẮT ĐẦU CHƠI nổi bật ngay chính giữa */
+        #startPlayBtn {
+            width: 100%;
+            max-width: 290px;
+            padding: 13px 22px;
+            border: none;
+            border-radius: 14px;
+            font-size: 17px;
+            font-weight: 900;
+            letter-spacing: 0.8px;
+            color: #04101e;
+            background: linear-gradient(135deg, #38bdf8 0%, #34d399 55%, #a3e635 100%);
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.55), 0 8px 20px rgba(0, 0, 0, 0.45);
+            cursor: pointer;
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        #startPlayBtn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 0 32px rgba(52, 211, 153, 0.75), 0 10px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        #startPlayBtn:active {
+            transform: scale(0.97);
+        }
+
+        /* Bảng chọn / mua Skin */
+        .skin-box {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.74);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 14px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .skin-heading {
+            font-size: 12px;
+            font-weight: 800;
+            color: #cbd5e1;
+            text-align: left;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .skin-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            max-height: 295px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+
+        @media (max-width: 460px) {
+            .skin-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .skin-card {
+            background: rgba(30, 41, 59, 0.65);
+            border: 1.5px solid rgba(148, 163, 184, 0.25);
+            border-radius: 12px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+        }
+
+        .skin-card:hover {
+            background: rgba(30, 41, 59, 0.92);
+            border-color: rgba(125, 211, 252, 0.5);
+        }
+
+        .skin-card.equipped {
+            border-color: #38bdf8;
+            background: rgba(14, 116, 144, 0.28);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+        }
+
+        .skin-name {
+            font-size: 11px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .skin-desc {
+            font-size: 10px;
+            color: #94a3b8;
+            line-height: 1.25;
+        }
+
+        .skin-action-tag {
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.2);
+            color: #7dd3fc;
+        }
+
+        .skin-card.locked .skin-action-tag {
+            background: rgba(250, 204, 21, 0.2);
+            color: #fde047;
+        }
+
+        .skin-card.equipped .skin-action-tag {
+            background: rgba(52, 211, 153, 0.25);
+            color: #6ee7b7;
+        }
+
+        .feedback-msg {
+            min-height: 18px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #fde68a;
+        }
+
+        .controls-hint {
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.35;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 340px;
+            background: rgba(10, 16, 34, 0.94);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 16px;
+            padding: 18px 16px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        .modal-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #38bdf8, #34d399);
+            color: #04101e;
+            border: none;
+            border-radius: 10px;
+            padding: 9px 16px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .btn-secondary {
+            background: rgba(30, 41, 59, 0.9);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD siêu gọn khi vào trận: chỉ HP, Tiền ($), Vòng + Âm thanh, Tạm dừng, Reset, Mở đầu -->
+    <div id="hud" aria-label="Thông tin trận đấu">
+        <div class="hud-col-left">
+            <div class="hud-pill hp-wrap">
+                <span style="color:#fda4af;">HP</span>
+                <div class="hp-bar-bg">
+                    <div id="hudHpBar" class="hp-bar-fill"></div>
+                </div>
+                <span id="hudHpText">100</span>
+            </div>
+            <div class="hud-stats-row">
+                <div class="hud-pill" style="color:#6ee7b7;">
+                    <span>💵</span>
+                    <span id="hudMoney">$0</span>
+                </div>
+                <div class="hud-pill" style="color:#93c5fd;">
+                    <span>Vòng</span>
+                    <span id="hudWave">1</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-col-right">
+            <div class="hud-btn-row">
+                <button id="btnSound" type="button" class="hud-btn" title="Bật/Tắt nhạc & âm thanh">🔊</button>
+                <button id="btnPause" type="button" class="hud-btn">Tạm dừng</button>
+                <button id="btnReset" type="button" class="hud-btn danger">Reset</button>
+                <button id="btnHome" type="button" class="hud-btn">Mở đầu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thanh máu Boss nổi gọn khi Boss xuất hiện -->
+    <div id="bossHud">
+        <div class="boss-label-row">
+            <span id="bossNameLabel">BOSS</span>
+            <span id="bossHpLabel">100%</span>
+        </div>
+        <div class="boss-hp-track">
+            <div id="bossHpFill" class="boss-hp-fill"></div>
+        </div>
+    </div>
+
+    <!-- Màn hình mở đầu -->
+    <div id="startOverlay" class="overlay-screen active">
+        <div class="start-card">
+            <h1 class="game-title">CHIẾN CƠ VŨ TRỤ</h1>
+
+            <div class="wallet-strip">
+                <div class="wallet-badge">💵 Tiền: <span id="startMoney">$0</span></div>
+                <div class="record-badge">🏆 Kỷ lục: Vòng <span id="startBestWave">1</span> • <span id="startBestBosses">0</span> Boss</div>
+                <button id="btnAddTestMoney" type="button" class="test-money-btn">+$1,000 Test</button>
+                <button id="btnResetSave" type="button" class="reset-save-btn">Reset</button>
+            </div>
+
+            <button id="startPlayBtn" type="button">BẮT ĐẦU CHƠI</button>
+
+            <div class="skin-box">
+                <div class="skin-heading">
+                    <span>CHỌN / MUA SKIN CHIẾN CƠ (13 SKIN)</span>
+                    <span style="color:#6ee7b7;font-size:11px;">Thắng vòng +$50 • Hạ Boss +$300</span>
+                </div>
+                <div class="skin-grid">
+                    <!-- Skin 1: Phi Đội Chuẩn -->
+                    <div id="skinCard_standard" class="skin-card" data-skin="standard" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="standard" width="64" height="54"></canvas>
+                        <div class="skin-name">Phi Đội Chuẩn</div>
+                        <div class="skin-desc">Xanh lam cổ điển, laser xanh</div>
+                        <div id="skinTag_standard" class="skin-action-tag">$0 • Đã có</div>
+                    </div>
+
+                    <!-- Skin 2: Thần Chết Bóng Đêm -->
+                    <div id="skinCard_reaper" class="skin-card" data-skin="reaper" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="reaper" width="64" height="54"></canvas>
+                        <div class="skin-name">Thần Chết Bóng Đêm</div>
+                        <div class="skin-desc">Đạn xương viền đen #000000</div>
+                        <div id="skinTag_reaper" class="skin-action-tag">$2,000</div>
+                    </div>
+
+                    <!-- Skin 3: Cầu Vồng Rực Rỡ -->
+                    <div id="skinCard_rainbow" class="skin-card" data-skin="rainbow" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="rainbow" width="64" height="54"></canvas>
+                        <div class="skin-name">Cầu Vồng Rực Rỡ</div>
+                        <div class="skin-desc">Máy bay, đạn & nổ đa sắc</div>
+                        <div id="skinTag_rainbow" class="skin-action-tag">$3,000</div>
+                    </div>
+
+                    <!-- Skin 4: Phượng Hoàng Lửa -->
+                    <div id="skinCard_phoenix" class="skin-card" data-skin="phoenix" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="phoenix" width="64" height="54"></canvas>
+                        <div class="skin-name">Phượng Hoàng Lửa</div>
+                        <div class="skin-desc">Cánh lửa đỏ cam, đạn cầu lửa</div>
+                        <div id="skinTag_phoenix" class="skin-action-tag">$4,500</div>
+                    </div>
+
+                    <!-- Skin 5: Băng Tinh Vực -->
+                    <div id="skinCard_frost" class="skin-card" data-skin="frost" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="frost" width="64" height="54"></canvas>
+                        <div class="skin-name">Băng Tinh Vực</div>
+                        <div class="skin-desc">Giáp pha lê, đạn băng sắc lạnh</div>
+                        <div id="skinTag_frost" class="skin-action-tag">$6,000</div>
+                    </div>
+
+                    <!-- Skin 6: Lôi Thần Cổ Ngữ -->
+                    <div id="skinCard_thunder" class="skin-card" data-skin="thunder" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="thunder" width="64" height="54"></canvas>
+                        <div class="skin-name">Lôi Thần Cổ Ngữ</div>
+                        <div class="skin-desc">Tia chớp vàng tím, đạn sét giật</div>
+                        <div id="skinTag_thunder" class="skin-action-tag">$8,000</div>
+                    </div>
+
+                    <!-- Skin 7: Ngọc Bích Long Vương -->
+                    <div id="skinCard_jade_dragon" class="skin-card" data-skin="jade_dragon" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="jade_dragon" width="64" height="54"></canvas>
+                        <div class="skin-name">Ngọc Bích Long Vương</div>
+                        <div class="skin-desc">Vảy rồng ngọc bích, aura cuộn</div>
+                        <div id="skinTag_jade_dragon" class="skin-action-tag">$10,500</div>
+                    </div>
+
+                    <!-- Skin 8: Hố Đen Kỳ Dị -->
+                    <div id="skinCard_black_hole" class="skin-card" data-skin="black_hole" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="black_hole" width="64" height="54"></canvas>
+                        <div class="skin-name">Hố Đen Kỳ Dị</div>
+                        <div class="skin-desc">Lõi tím hút sáng, đạn trọng lực</div>
+                        <div id="skinTag_black_hole" class="skin-action-tag">$13,500</div>
+                    </div>
+
+                    <!-- Skin 9: Thiên Thần Ánh Sáng -->
+                    <div id="skinCard_seraph" class="skin-card" data-skin="seraph" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="seraph" width="64" height="54"></canvas>
+                        <div class="skin-name">Thiên Thần Ánh Sáng</div>
+                        <div class="skin-desc">Cánh thánh sáng vàng trắng rực rỡ</div>
+                        <div id="skinTag_seraph" class="skin-action-tag">$17,000</div>
+                    </div>
+
+                    <!-- Skin 10: Quỷ Vương Địa Ngục -->
+                    <div id="skinCard_hell_lord" class="skin-card" data-skin="hell_lord" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="hell_lord" width="64" height="54"></canvas>
+                        <div class="skin-name">Quỷ Vương Địa Ngục</div>
+                        <div class="skin-desc">Sừng quỷ đỏ thẫm, đạn hỏa ngục</div>
+                        <div id="skinTag_hell_lord" class="skin-action-tag">$21,000</div>
+                    </div>
+
+                    <!-- Skin 11: Thái Dương Thần Khí -->
+                    <div id="skinCard_solar" class="skin-card" data-skin="solar" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="solar" width="64" height="54"></canvas>
+                        <div class="skin-name">Thái Dương Thần Khí</div>
+                        <div class="skin-desc">Hào quang mặt trời rực cháy</div>
+                        <div id="skinTag_solar" class="skin-action-tag">$26,000</div>
+                    </div>
+
+                    <!-- Skin 12: Ngân Hà Tinh Tú -->
+                    <div id="skinCard_galaxy" class="skin-card" data-skin="galaxy" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="galaxy" width="64" height="54"></canvas>
+                        <div class="skin-name">Ngân Hà Tinh Tú</div>
+                        <div class="skin-desc">Dải ngân hà & đạn sao băng</div>
+                        <div id="skinTag_galaxy" class="skin-action-tag">$32,000</div>
+                    </div>
+
+                    <!-- Skin 13: Đế Vương Vĩnh Hằng -->
+                    <div id="skinCard_eternal_emperor" class="skin-card" data-skin="eternal_emperor" role="button" tabindex="0">
+                        <canvas class="skin-preview" data-preview="eternal_emperor" width="64" height="54"></canvas>
+                        <div class="skin-name">Đế Vương Vĩnh Hằng</div>
+                        <div class="skin-desc">Vương miện tối thượng, uy lực đỉnh cao</div>
+                        <div id="skinTag_eternal_emperor" class="skin-action-tag">$40,000</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="startFeedback" class="feedback-msg"></div>
+            <div class="controls-hint">
+                Chiến cơ tự động bắn khi đang chơi • Di chuyển: Rê chuột / Chạm kéo cảm ứng / Phím mũi tên hoặc WASD
+            </div>
+        </div>
+    </div>
+
+    <!-- Màn hình Tạm dừng -->
+    <div id="pauseOverlay" class="overlay-screen">
+        <div class="modal-card">
+            <div class="modal-title" style="color:#fde68a;">TẠM DỪNG</div>
+            <p style="font-size:13px;color:#cbd5e1;">Trận đấu đang tạm dừng. Chọn Tiếp tục hoặc về Mở đầu.</p>
+            <div class="modal-actions">
+                <button id="btnResumeModal" type="button" class="btn-primary">Tiếp tục</button>
+                <button id="btnHomeModal" type="button" class="btn-secondary">Mở đầu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Màn hình Kết thúc / Thua -->
+    <div id="gameOverOverlay" class="overlay-screen">
+        <div class="modal-card">
+            <div class="modal-title" style="color:#fda4af;">CHIẾN CƠ BỊ HẠ</div>
+            <p id="gameOverSummary" style="font-size:13px;color:#e2e8f0;">Đạt tới Vòng 1 • Tiền hiện có: $0</p>
+            <div class="modal-actions">
+                <button id="btnRetryModal" type="button" class="btn-primary">Chơi lại</button>
+                <button id="btnHomeOverModal" type="button" class="btn-secondary">Mở đầu</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // =========================================================================
+            // 1. HẰNG SỐ & CẤU HÌNH TRÒ CHƠI
+            // =========================================================================
+            const MIN_WIDTH = 320;
+            const MIN_HEIGHT = 480;
+            const MAX_DPR = 2;
+            const STORAGE_KEY = "space_shooter_synth_save_v3";
+
+            const ROUND_REWARD = 50;       // Thắng mỗi vòng nhận +$50
+            const BOSS_REWARD = 300;       // Hạ Boss nhận thêm +$300
+            const NEEDLE_DAMAGE = 50;      // Đạn kim của Boss Bạch Tuộc gây -50 HP mỗi viên trúng
+
+            const SKINS = {
+                standard: {
+                    id: "standard",
+                    name: "Phi Đội Chuẩn",
+                    price: 0,
+                    hullMain: "#38bdf8",
+                    hullDark: "#0284c7",
+                    accent: "#e0f2fe",
+                    bulletColor: "#38bdf8",
+                    explosionColor: "#38bdf8",
+                    damage: 16,
+                    speed: 620
+                },
+                reaper: {
+                    id: "reaper",
+                    name: "Thần Chết Bóng Đêm",
+                    price: 2000,
+                    hullMain: "#1e1b4b",
+                    hullDark: "#090814",
+                    accent: "#c084fc",
+                    bulletColor: "#f8fafc",
+                    explosionColor: "#c084fc",
+                    damage: 20,
+                    speed: 560
+                },
+                rainbow: {
+                    id: "rainbow",
+                    name: "Cầu Vồng Rực Rỡ",
+                    price: 3000,
+                    hullMain: "#f43f5e",
+                    hullDark: "#1e1b4b",
+                    accent: "#fde047",
+                    bulletColor: "#rainbow",
+                    explosionColor: "rainbow",
+                    damage: 20,
+                    speed: 630
+                },
+                phoenix: {
+                    id: "phoenix",
+                    name: "Phượng Hoàng Lửa",
+                    price: 4500,
+                    hullMain: "#f97316",
+                    hullDark: "#9a3412",
+                    accent: "#fde047",
+                    bulletColor: "#fb923c",
+                    explosionColor: "#f97316",
+                    damage: 22,
+                    speed: 640
+                },
+                frost: {
+                    id: "frost",
+                    name: "Băng Tinh Vực",
+                    price: 6000,
+                    hullMain: "#67e8f9",
+                    hullDark: "#0e7490",
+                    accent: "#ecfeff",
+                    bulletColor: "#22d3ee",
+                    explosionColor: "#67e8f9",
+                    damage: 24,
+                    speed: 650
+                },
+                thunder: {
+                    id: "thunder",
+                    name: "Lôi Thần Cổ Ngữ",
+                    price: 8000,
+                    hullMain: "#facc15",
+                    hullDark: "#4c1d95",
+                    accent: "#fef08a",
+                    bulletColor: "#fde047",
+                    explosionColor: "#a855f7",
+                    damage: 26,
+                    speed: 680
+                },
+                jade_dragon: {
+                    id: "jade_dragon",
+                    name: "Ngọc Bích Long Vương",
+                    price: 10500,
+                    hullMain: "#10b981",
+                    hullDark: "#064e3b",
+                    accent: "#fcd34d",
+                    bulletColor: "#34d399",
+                    explosionColor: "#10b981",
+                    damage: 29,
+                    speed: 660
+                },
+                black_hole: {
+                    id: "black_hole",
+                    name: "Hố Đen Kỳ Dị",
+                    price: 13500,
+                    hullMain: "#1e1b4b",
+                    hullDark: "#05030d",
+                    accent: "#c084fc",
+                    bulletColor: "#a855f7",
+                    explosionColor: "#9333ea",
+                    damage: 32,
+                    speed: 670
+                },
+                seraph: {
+                    id: "seraph",
+                    name: "Thiên Thần Ánh Sáng",
+                    price: 17000,
+                    hullMain: "#fef9c3",
+                    hullDark: "#ca8a04",
+                    accent: "#ffffff",
+                    bulletColor: "#fef08a",
+                    explosionColor: "#fde047",
+                    damage: 36,
+                    speed: 690
+                },
+                hell_lord: {
+                    id: "hell_lord",
+                    name: "Quỷ Vương Địa Ngục",
+                    price: 21000,
+                    hullMain: "#dc2626",
+                    hullDark: "#450a0a",
+                    accent: "#fb7185",
+                    bulletColor: "#ef4444",
+                    explosionColor: "#dc2626",
+                    damage: 40,
+                    speed: 700
+                },
+                solar: {
+                    id: "solar",
+                    name: "Thái Dương Thần Khí",
+                    price: 26000,
+                    hullMain: "#f59e0b",
+                    hullDark: "#b45309",
+                    accent: "#fffbeb",
+                    bulletColor: "#fbbf24",
+                    explosionColor: "#f59e0b",
+                    damage: 45,
+                    speed: 720
+                },
+                galaxy: {
+                    id: "galaxy",
+                    name: "Ngân Hà Tinh Tú",
+                    price: 32000,
+                    hullMain: "#6366f1",
+                    hullDark: "#1e1b4b",
+                    accent: "#f0abfc",
+                    bulletColor: "#818cf8",
+                    explosionColor: "#c084fc",
+                    damage: 50,
+                    speed: 740
+                },
+                eternal_emperor: {
+                    id: "eternal_emperor",
+                    name: "Đế Vương Vĩnh Hằng",
+                    price: 40000,
+                    hullMain: "#eab308",
+                    hullDark: "#581c87",
+                    accent: "#fef08a",
+                    bulletColor: "#rainbow",
+                    explosionColor: "rainbow",
+                    damage: 58,
+                    speed: 770
+                }
+            };
+
+            const STATE = {
+                START: "START",
+                PLAYING: "PLAYING",
+                PAUSED: "PAUSED",
+                GAMEOVER: "GAMEOVER"
+            };
+
+            // Bộ nhớ dự phòng khi localStorage bị chặn hoặc đầy bộ nhớ
+            const memoryStorage = {};
+
+            function defaultSave() {
+                return {
+                    money: 0,
+                    ownedSkins: ["standard"],
+                    equippedSkin: "standard",
+                    bestWave: 1,
+                    bestBosses: 0,
+                    soundEnabled: true
+                };
+            }
+
+            function safeLoadSave() {
+                const fallback = defaultSave();
+                try {
+                    let raw = null;
+                    try {
+                        raw = window.localStorage.getItem(STORAGE_KEY);
+                    } catch (_) {
+                        raw = memoryStorage[STORAGE_KEY] || null;
+                    }
+                    if (!raw) return fallback;
+                    const parsed = JSON.parse(raw);
+
+                    const money = Number.isFinite(Number(parsed.money)) ? Math.max(0, Math.floor(Number(parsed.money))) : 0;
+                    const ownedSet = new Set(["standard"]);
+                    if (Array.isArray(parsed.ownedSkins)) {
+                        for (const s of parsed.ownedSkins) {
+                            if (SKINS[s]) ownedSet.add(s);
+                        }
+                    }
+                    let equipped = typeof parsed.equippedSkin === "string" && SKINS[parsed.equippedSkin] ? parsed.equippedSkin : "standard";
+                    if (!ownedSet.has(equipped)) equipped = "standard";
+
+                    const bestWave = Number.isFinite(Number(parsed.bestWave)) ? Math.max(1, Math.floor(Number(parsed.bestWave))) : 1;
+                    const bestBosses = Number.isFinite(Number(parsed.bestBosses)) ? Math.max(0, Math.floor(Number(parsed.bestBosses))) : 0;
+                    const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
+
+                    return {
+                        money,
+                        ownedSkins: Array.from(ownedSet),
+                        equippedSkin: equipped,
+                        bestWave,
+                        bestBosses,
+                        soundEnabled
+                    };
+                } catch (_) {
+                    return fallback;
+                }
+            }
+
+            function safePersistSave(data) {
+                try {
+                    const serialized = JSON.stringify(data);
+                    memoryStorage[STORAGE_KEY] = serialized;
+                    try {
+                        window.localStorage.setItem(STORAGE_KEY, serialized);
+                    } catch (_) {
+                        // Bỏ qua nếu trình duyệt chặn localStorage
+                    }
+                } catch (_) {
+                    // Đảm bảo không lỗi vòng lặp
+                }
+            }
+
+            // =========================================================================
+            // 2. NHẠC NỀN SYNTHWAVE/SCI-FI THÍCH ỨNG & HIỆU ỨNG ÂM THANH (WEB AUDIO API)
+            // =========================================================================
+            class SynthAudioEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.masterGain = null;
+                    this.musicGain = null;
+                    this.sfxGain = null;
+                    this.enabled = true;
+                    this.mode = "IDLE"; // IDLE | PLAYING | BOSS | PAUSED | MUTED
+                    this.stepTimer = null;
+                    this.stepIndex = 0;
+                    this.isRunningLoop = false;
+
+                    // Hợp âm synthwave/sci-fi thường
+                    this.normalProgression = [
+                        { bass: 110.0, pad: [220.0, 261.63, 329.63], arp: [440.0, 523.25, 659.25, 523.25] },
+                        { bass: 87.31, pad: [174.61, 220.0, 261.63], arp: [349.23, 440.0, 523.25, 440.0] },
+                        { bass: 130.81, pad: [261.63, 329.63, 392.0], arp: [523.25, 659.25, 783.99, 659.25] },
+                        { bass: 98.0, pad: [196.0, 246.94, 293.66], arp: [392.0, 493.88, 587.33, 493.88] }
+                    ];
+
+                    // Hợp âm căng thẳng, dồn dập khi đánh Boss (quãng bán cung / tritone)
+                    this.bossProgression = [
+                        { bass: 73.42, pad: [146.83, 155.56, 207.65], arp: [587.33, 622.25, 415.30, 622.25] },
+                        { bass: 69.30, pad: [138.59, 146.83, 196.00], arp: [554.37, 587.33, 392.00, 587.33] },
+                        { bass: 82.41, pad: [164.81, 174.61, 233.08], arp: [659.25, 698.46, 466.16, 698.46] },
+                        { bass: 77.78, pad: [155.56, 164.81, 220.00], arp: [622.25, 659.25, 440.00, 659.25] }
+                    ];
+                }
+
+                setEnabled(val) {
+                    this.enabled = Boolean(val);
+                    if (!this.enabled) {
+                        this.mode = "MUTED";
+                        this.stopMusicLoop();
+                        if (this.masterGain && this.ctx) {
+                            try {
+                                this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.025);
+                            } catch (_) {}
+                        }
+                    } else {
+                        this.unlock();
+                        if (this.masterGain && this.ctx) {
+                            try {
+                                this.masterGain.gain.setTargetAtTime(0.88, this.ctx.currentTime, 0.04);
+                            } catch (_) {}
+                        }
+                        this.startMusicLoop();
+                    }
+                }
+
+                unlock() {
+                    if (!this.enabled) return null;
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return null;
+                        if (!this.ctx) {
+                            this.ctx = new AudioCtx();
+                            this.masterGain = this.ctx.createGain();
+                            this.musicGain = this.ctx.createGain();
+                            this.sfxGain = this.ctx.createGain();
+
+                            this.masterGain.gain.value = 0.88;
+                            this.musicGain.gain.value = 0.14;
+                            this.sfxGain.gain.value = 0.56;
+
+                            this.musicGain.connect(this.masterGain);
+                            this.sfxGain.connect(this.masterGain);
+                            this.masterGain.connect(this.ctx.destination);
+                        }
+                        if (this.ctx.state === "suspended") {
+                            this.ctx.resume().catch(() => {});
+                        }
+                        this.startMusicLoop();
+                        return this.ctx;
+                    } catch (_) {
+                        return null;
+                    }
+                }
+
+                setMusicContext(state, hasBoss, isBossEnraged) {
+                    if (!this.enabled) {
+                        this.mode = "MUTED";
+                        this.stopMusicLoop();
+                        return;
+                    }
+                    if (state === STATE.PLAYING) {
+                        this.mode = hasBoss ? "BOSS" : "PLAYING";
+                        if (this.musicGain && this.ctx) {
+                            try {
+                                const targetVol = hasBoss ? (isBossEnraged ? 0.25 : 0.22) : 0.17;
+                                this.musicGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.08);
+                            } catch (_) {}
+                        }
+                        this.startMusicLoop();
+                    } else if (state === STATE.PAUSED) {
+                        this.mode = "PAUSED";
+                        if (this.musicGain && this.ctx) {
+                            try {
+                                this.musicGain.gain.setTargetAtTime(0.035, this.ctx.currentTime, 0.1);
+                            } catch (_) {}
+                        }
+                    } else {
+                        // Màn hình mở đầu (START) hoặc kết thúc (GAMEOVER): nhạc êm ái
+                        this.mode = "IDLE";
+                        if (this.musicGain && this.ctx) {
+                            try {
+                                this.musicGain.gain.setTargetAtTime(0.11, this.ctx.currentTime, 0.16);
+                            } catch (_) {}
+                        }
+                        this.startMusicLoop();
+                    }
+                }
+
+                getStepIntervalMs() {
+                    if (this.mode === "BOSS") return 128;
+                    if (this.mode === "PLAYING") return 205;
+                    if (this.mode === "PAUSED") return 340;
+                    return 285;
+                }
+
+                startMusicLoop() {
+                    if (!this.enabled || !this.ctx || this.isRunningLoop) return;
+                    this.isRunningLoop = true;
+
+                    const tick = () => {
+                        if (!this.enabled || !this.ctx || !this.isRunningLoop) {
+                            this.isRunningLoop = false;
+                            return;
+                        }
+                        try {
+                            if (this.ctx.state === "running") {
+                                this.triggerMusicStep();
+                            }
+                        } catch (_) {}
+                        this.stepTimer = window.setTimeout(tick, this.getStepIntervalMs());
+                    };
+
+                    this.stepTimer = window.setTimeout(tick, 35);
+                }
+
+                stopMusicLoop() {
+                    this.isRunningLoop = false;
+                    if (this.stepTimer !== null) {
+                        window.clearTimeout(this.stepTimer);
+                        this.stepTimer = null;
+                    }
+                }
+
+                triggerMusicStep() {
+                    if (!this.ctx || !this.musicGain) return;
+                    const now = this.ctx.currentTime;
+                    const isBoss = this.mode === "BOSS";
+                    const prog = isBoss ? this.bossProgression : this.normalProgression;
+                    const barIndex = Math.floor(this.stepIndex / 8) % prog.length;
+                    const stepInBar = this.stepIndex % 8;
+                    const chord = prog[barIndex];
+
+                    if (isBoss) {
+                        // Nhịp trống kick dồn mỗi 2 bước & sub-bass đập mạnh liên tục
+                        if (stepInBar % 2 === 0) {
+                            this.playKick(now, stepInBar === 0 ? 0.24 : 0.18);
+                        }
+                        const octaveBass = stepInBar % 2 === 1 ? chord.bass * 2 : chord.bass;
+                        this.playSynthNote(octaveBass, 0.12, "sawtooth", 0.17, now, this.musicGain, octaveBass * 3.2);
+
+                        // Snare / hi-hat dồn dập tạo sự hồi hộp
+                        if (stepInBar === 2 || stepInBar === 6) {
+                            this.playSynthNote(195, 0.08, "square", 0.09, now, this.musicGain, 1200);
+                        }
+                        if (stepInBar % 2 === 1) {
+                            this.playSynthNote(1480 + (stepInBar * 120), 0.04, "triangle", 0.055, now, this.musicGain, 3200);
+                        }
+
+                        // Hợp âm rền căng thẳng ở đầu ô nhịp
+                        if (stepInBar === 0) {
+                            for (const f of chord.pad) {
+                                this.playSynthNote(f, 0.95, "sawtooth", 0.045, now, this.musicGain, f * 2.2);
+                            }
+                        }
+
+                        // Giai điệu dồn dập cao độ
+                        const leadFreq = chord.arp[stepInBar % chord.arp.length] * (stepInBar >= 4 ? 1.5 : 1.0);
+                        this.playSynthNote(leadFreq, 0.11, "sawtooth", 0.085, now, this.musicGain, leadFreq * 2.8);
+                    } else {
+                        const bassFreq = chord.bass * (stepInBar % 2 === 1 && this.mode === "PLAYING" ? 1.5 : 1.0);
+                        this.playSynthNote(bassFreq, 0.17, "sawtooth", 0.125, now, this.musicGain, bassFreq * 2.2);
+
+                        if (stepInBar === 0 && this.mode !== "PAUSED") {
+                            for (const f of chord.pad) {
+                                this.playSynthNote(f, 1.4, "triangle", 0.045, now, this.musicGain, f * 2);
+                            }
+                        }
+
+                        const arpNote = chord.arp[stepInBar % chord.arp.length];
+                        const arpVol = this.mode === "PAUSED" ? 0.025 : this.mode === "IDLE" ? 0.055 : 0.075;
+                        this.playSynthNote(arpNote, 0.14, "sine", arpVol, now, this.musicGain, arpNote * 2.5);
+                    }
+
+                    this.stepIndex += 1;
+                }
+
+                playKick(startTime, peakGain) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(145, startTime);
+                    osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.11);
+
+                    gain.gain.setValueAtTime(0.0001, startTime);
+                    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.13);
+
+                    osc.connect(gain);
+                    gain.connect(this.musicGain);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.15);
+                }
+
+                playSynthNote(freq, dur, waveType, peakGain, startTime, destNode, filterFreq) {
+                    const osc = this.ctx.createOscillator();
+                    const filter = this.ctx.createBiquadFilter();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = waveType;
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    filter.type = "lowpass";
+                    filter.frequency.setValueAtTime(Math.max(180, filterFreq || freq * 2), startTime);
+
+                    gain.gain.setValueAtTime(0.0001, startTime);
+                    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(destNode);
+
+                    osc.start(startTime);
+                    osc.stop(startTime + dur + 0.02);
+                }
+
+                playSfx(freqStart, freqEnd, duration, type, peakGain) {
+                    if (!this.enabled) return;
+                    const ctx = this.unlock();
+                    if (!ctx || !this.sfxGain) return;
+                    try {
+                        const now = ctx.currentTime;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = type || "triangle";
+                        osc.frequency.setValueAtTime(freqStart, now);
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(36, freqEnd), now + duration);
+
+                        gain.gain.setValueAtTime(0.0001, now);
+                        gain.gain.linearRampToValueAtTime(peakGain || 0.12, now + 0.01);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                        osc.connect(gain);
+                        gain.connect(this.sfxGain);
+                        osc.start(now);
+                        osc.stop(now + duration + 0.02);
+                    } catch (_) {}
+                }
+
+                shoot(skinId) {
+                    if (skinId === "reaper") {
+                        this.playSfx(320, 125, 0.085, "triangle", 0.09);
+                    } else if (skinId === "rainbow") {
+                        this.playSfx(640, 1020, 0.08, "sine", 0.09);
+                    } else {
+                        this.playSfx(780, 360, 0.07, "square", 0.065);
+                    }
+                }
+
+                hit() {
+                    this.playSfx(230, 95, 0.055, "triangle", 0.075);
+                }
+
+                hurt() {
+                    this.playSfx(175, 55, 0.22, "sawtooth", 0.16);
+                }
+
+                explosion() {
+                    this.playSfx(135, 38, 0.28, "sawtooth", 0.15);
+                }
+
+                reward() {
+                    this.playSfx(587.33, 880, 0.14, "triangle", 0.14);
+                    window.setTimeout(() => this.playSfx(880, 1174.66, 0.18, "triangle", 0.14), 90);
+                }
+
+                bossWarning() {
+                    this.playSfx(120, 380, 0.34, "sawtooth", 0.19);
+                    window.setTimeout(() => this.playSfx(160, 460, 0.28, "square", 0.14), 140);
+                }
+            }
+
+            // =========================================================================
+            // 3. LẤY DOM & KHỞI TẠO BIẾN TRẠNG THÁI
+            // =========================================================================
+            const canvas = document.getElementById("gameCanvas");
+            const ctx = canvas.getContext("2d");
+
+            const ui = {
+                hud: document.getElementById("hud"),
+                hudHpBar: document.getElementById("hudHpBar"),
+                hudHpText: document.getElementById("hudHpText"),
+                hudMoney: document.getElementById("hudMoney"),
+                hudWave: document.getElementById("hudWave"),
+                btnSound: document.getElementById("btnSound"),
+                btnPause: document.getElementById("btnPause"),
+                btnReset: document.getElementById("btnReset"),
+                btnHome: document.getElementById("btnHome"),
+                bossHud: document.getElementById("bossHud"),
+                bossNameLabel: document.getElementById("bossNameLabel"),
+                bossHpLabel: document.getElementById("bossHpLabel"),
+                bossHpFill: document.getElementById("bossHpFill"),
+                startOverlay: document.getElementById("startOverlay"),
+                startMoney: document.getElementById("startMoney"),
+                startBestWave: document.getElementById("startBestWave"),
+                startBestBosses: document.getElementById("startBestBosses"),
+                btnAddTestMoney: document.getElementById("btnAddTestMoney"),
+                btnResetSave: document.getElementById("btnResetSave"),
+                startPlayBtn: document.getElementById("startPlayBtn"),
+                startFeedback: document.getElementById("startFeedback"),
+                pauseOverlay: document.getElementById("pauseOverlay"),
+                btnResumeModal: document.getElementById("btnResumeModal"),
+                btnHomeModal: document.getElementById("btnHomeModal"),
+                gameOverOverlay: document.getElementById("gameOverOverlay"),
+                gameOverSummary: document.getElementById("gameOverSummary"),
+                btnRetryModal: document.getElementById("btnRetryModal"),
+                btnHomeOverModal: document.getElementById("btnHomeOverModal")
+            };
+
+            const audio = new SynthAudioEngine();
+            let saveData = safeLoadSave();
+            audio.setEnabled(saveData.soundEnabled);
+
+            let viewW = Math.max(MIN_WIDTH, window.innerWidth || MIN_WIDTH);
+            let viewH = Math.max(MIN_HEIGHT, window.innerHeight || MIN_HEIGHT);
+            let dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
+
+            let gameState = STATE.START;
+            let wave = 1;
+            let enemiesToSpawn = 0;
+            let enemySpawnTimer = 0;
+            let bossSpawnedInWave = false;
+            let bossDefeatedCount = 0;
+
+            // Rung lắc, nháy sáng & thông báo (luôn xóa sạch khi về Mở đầu)
+            let shakeTime = 0;
+            let shakeIntensity = 0;
+            let shakeX = 0;
+            let shakeY = 0;
+            let flashAlpha = 0;
+
+            let bannerText = "";
+            let bannerTimer = 0;
+            let globalTime = 0;
+            let lastFrameTime = performance.now();
+            let rafId = null;
+
+            // Các thực thể trong trận
+            let player = null;
+            let playerBullets = [];
+            let enemies = [];
+            let enemyBullets = [];
+            let pickups = [];
+            let tentacles = [];
+            let particles = [];
+            let stars = [];
+
+            // Điều khiển
+            const keys = Object.create(null);
+            let pointerActive = false;
+            let pointerId = null;
+            let lastPointerX = 0;
+            let lastPointerY = 0;
+
+            // =========================================================================
+            // 4. NỀN VŨ TRỤ SAO LẤP LÁNH & RESIZE AN TOÀN
+            // =========================================================================
+            function clamp(val, min, max) {
+                return Math.max(min, Math.min(max, val));
+            }
+
+            function initStars() {
+                const count = Math.max(75, Math.min(170, Math.floor((viewW * viewH) / 6000)));
+                stars = [];
+                for (let i = 0; i < count; i++) {
+                    const layer = i % 3;
+                    stars.push({
+                        x: Math.random() * viewW,
+                        y: Math.random() * viewH,
+                        r: layer === 0 ? 0.9 + Math.random() * 0.85 : layer === 1 ? 1.5 + Math.random() * 1.1 : 2.15 + Math.random() * 1.3,
+                        speed: layer === 0 ? 24 + Math.random() * 18 : layer === 1 ? 54 + Math.random() * 34 : 98 + Math.random() * 58,
+                        twinkleOffset: Math.random() * Math.PI * 2,
+                        twinkleSpeed: 2.2 + Math.random() * 3.5,
+                        hue: layer === 2 ? (Math.random() < 0.5 ? 198 : 275) : 210
+                    });
+                }
+            }
+
+            function handleResize() {
+                try {
+                    const rawW = window.innerWidth || document.documentElement.clientWidth || MIN_WIDTH;
+                    const rawH = window.innerHeight || document.documentElement.clientHeight || MIN_HEIGHT;
+                    const prevW = viewW;
+                    const prevH = viewH;
+
+                    viewW = Math.max(MIN_WIDTH, Math.floor(rawW));
+                    viewH = Math.max(MIN_HEIGHT, Math.floor(rawH));
+                    dpr = Math.min(MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
+
+                    canvas.width = Math.floor(viewW * dpr);
+                    canvas.height = Math.floor(viewH * dpr);
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                    if (!stars.length) {
+                        initStars();
+                    } else {
+                        const sx = viewW / Math.max(1, prevW);
+                        const sy = viewH / Math.max(1, prevH);
+                        for (const s of stars) {
+                            s.x = (s.x * sx) % viewW;
+                            s.y = (s.y * sy) % viewH;
+                        }
+                    }
+
+                    if (player) {
+                        player.x = clamp(player.x, player.radius + 8, viewW - player.radius - 8);
+                        player.y = clamp(player.y, viewH * 0.22, viewH - player.radius - 14);
+                    }
+                } catch (_) {
+                    // Không làm đứng game khi đổi kích thước
+                }
+            }
+
+            // =========================================================================
+            // 5. VẼ SKIN, ĐẠN XƯƠNG VIỀN ĐEN #000000, ĐẠN KIM & XÚC TU
+            // =========================================================================
+            function getRainbowColor(offset) {
+                const hue = (globalTime * 235 + (offset || 0)) % 360;
+                return `hsl(${hue.toFixed(1)}, 95%, 60%)`;
+            }
+
+            function drawShip(context, x, y, scale, skinId, tilt) {
+                const skin = SKINS[skinId] || SKINS.standard;
+                context.save();
+                context.translate(x, y);
+                context.scale(scale, scale);
+                if (tilt) {
+                    context.rotate(tilt * 0.14);
+                }
+
+                const isDynamicRainbow = skinId === "rainbow" || skinId === "eternal_emperor";
+                const primaryColor = isDynamicRainbow ? getRainbowColor(0) : skin.hullMain;
+                const wingColor = isDynamicRainbow ? getRainbowColor(120) : skin.hullDark;
+                const accentColor = isDynamicRainbow ? getRainbowColor(240) : skin.accent;
+
+                // Hào quang đặc trưng cho các skin cao cấp
+                if (skinId === "jade_dragon" || skinId === "seraph" || skinId === "solar" || skinId === "galaxy" || skinId === "eternal_emperor") {
+                    context.save();
+                    context.shadowColor = skinId === "eternal_emperor" ? getRainbowColor(30) : accentColor;
+                    context.shadowBlur = skinId === "eternal_emperor" ? 18 : 12;
+                    context.beginPath();
+                    context.arc(0, 0, 21, 0, Math.PI * 2);
+                    context.strokeStyle = skinId === "eternal_emperor" ? getRainbowColor(90) : primaryColor;
+                    context.globalAlpha = 0.35 + Math.sin(globalTime * 8) * 0.12;
+                    context.lineWidth = 2;
+                    context.stroke();
+                    context.restore();
+                }
+
+                // Lõi hố đen xoay tròn cho skin Hố Đen Kỳ Dị
+                if (skinId === "black_hole") {
+                    context.save();
+                    context.rotate(globalTime * 5);
+                    context.beginPath();
+                    context.ellipse(0, 0, 23, 8, 0.25, 0, Math.PI * 2);
+                    context.strokeStyle = "#c084fc";
+                    context.lineWidth = 2.4;
+                    context.stroke();
+                    context.restore();
+                }
+
+                // Tia chớp giật xung quanh cho Lôi Thần Cổ Ngữ
+                if (skinId === "thunder") {
+                    context.save();
+                    context.strokeStyle = "#fef08a";
+                    context.lineWidth = 1.6;
+                    for (let k = 0; k < 2; k++) {
+                        const side = k === 0 ? -1 : 1;
+                        const jitter = Math.sin(globalTime * 35 + k * 2) * 5;
+                        context.beginPath();
+                        context.moveTo(side * 12, -10);
+                        context.lineTo(side * (21 + jitter), 0);
+                        context.lineTo(side * 13, 10);
+                        context.stroke();
+                    }
+                    context.restore();
+                }
+
+                // Ngọn lửa động cơ
+                const flameLen = 10 + Math.sin(globalTime * 28) * 4;
+                context.beginPath();
+                context.moveTo(-7, 16);
+                context.lineTo(0, 16 + flameLen);
+                context.lineTo(7, 16);
+                context.closePath();
+                context.fillStyle =
+                    skinId === "reaper"
+                        ? "#a855f7"
+                        : skinId === "phoenix" || skinId === "hell_lord" || skinId === "solar"
+                        ? "#fb923c"
+                        : skinId === "frost"
+                        ? "#22d3ee"
+                        : isDynamicRainbow
+                        ? getRainbowColor(60)
+                        : "#38bdf8";
+                context.fill();
+
+                // Cánh chiến cơ / đôi cánh thiên thần hoặc phượng hoàng
+                context.beginPath();
+                if (skinId === "seraph" || skinId === "phoenix") {
+                    context.moveTo(0, -20);
+                    context.lineTo(26, -6);
+                    context.lineTo(18, 14);
+                    context.lineTo(6, 11);
+                    context.lineTo(0, 16);
+                    context.lineTo(-6, 11);
+                    context.lineTo(-18, 14);
+                    context.lineTo(-26, -6);
+                } else {
+                    context.moveTo(0, -22);
+                    context.lineTo(22, 12);
+                    context.lineTo(9, 17);
+                    context.lineTo(0, 11);
+                    context.lineTo(-9, 17);
+                    context.lineTo(-22, 12);
+                }
+                context.closePath();
+                context.fillStyle = wingColor;
+                context.fill();
+                context.lineWidth = skinId === "reaper" ? 2.6 : 1.7;
+                context.strokeStyle = skinId === "reaper" ? "#000000" : primaryColor;
+                context.stroke();
+
+                // Thân chiến cơ
+                context.beginPath();
+                context.moveTo(0, -25);
+                context.lineTo(10, 12);
+                context.lineTo(0, 17);
+                context.lineTo(-10, 12);
+                context.closePath();
+                context.fillStyle = primaryColor;
+                context.fill();
+                context.lineWidth = skinId === "reaper" ? 2.5 : 2;
+                context.strokeStyle = skinId === "reaper" ? "#000000" : "#ffffff";
+                context.stroke();
+
+                // Sừng quỷ cho Quỷ Vương Địa Ngục hoặc vương miện cho Đế Vương Vĩnh Hằng
+                if (skinId === "hell_lord") {
+                    context.beginPath();
+                    context.moveTo(-7, -14);
+                    context.lineTo(-14, -27);
+                    context.lineTo(-2, -18);
+                    context.moveTo(7, -14);
+                    context.lineTo(14, -27);
+                    context.lineTo(2, -18);
+                    context.strokeStyle = "#fca5a5";
+                    context.lineWidth = 2.2;
+                    context.stroke();
+                } else if (skinId === "eternal_emperor") {
+                    context.beginPath();
+                    context.moveTo(-8, -16);
+                    context.lineTo(-10, -27);
+                    context.lineTo(-4, -21);
+                    context.lineTo(0, -29);
+                    context.lineTo(4, -21);
+                    context.lineTo(10, -27);
+                    context.lineTo(8, -16);
+                    context.closePath();
+                    context.fillStyle = "#fde047";
+                    context.fill();
+                    context.strokeStyle = "#ffffff";
+                    context.lineWidth = 1.4;
+                    context.stroke();
+                }
+
+                // Buồng lái / Mắt năng lượng
+                context.beginPath();
+                context.ellipse(0, -4, 4.5, 7, 0, 0, Math.PI * 2);
+                context.fillStyle = skinId === "reaper" || skinId === "hell_lord" ? "#ef4444" : accentColor;
+                context.fill();
+
+                context.restore();
+            }
+
+            // Đạn người chơi: đạn chuẩn, đạn xương có viền đen #000000 sắc nét, hoặc đạn cầu vồng / đặc trưng từng skin
+            function drawPlayerBullet(context, b) {
+                context.save();
+                context.translate(b.x, b.y);
+                const skin = SKINS[b.skinId] || SKINS.standard;
+
+                if (b.skinId === "reaper") {
+                    context.rotate(Math.PI / 2);
+                    const len = 10;
+                    const halfThick = 2.6;
+                    const knobR = 3.4;
+
+                    context.beginPath();
+                    context.roundRect(-len, -halfThick, len * 2, halfThick * 2, 2);
+                    context.moveTo(-len + 1, -halfThick);
+                    context.arc(-len, -halfThick - 1, knobR, 0, Math.PI * 2);
+                    context.moveTo(-len + 1, halfThick);
+                    context.arc(-len, halfThick + 1, knobR, 0, Math.PI * 2);
+                    context.moveTo(len - 1, -halfThick);
+                    context.arc(len, -halfThick - 1, knobR, 0, Math.PI * 2);
+                    context.moveTo(len - 1, halfThick);
+                    context.arc(len, halfThick + 1, knobR, 0, Math.PI * 2);
+
+                    context.fillStyle = "#f8fafc";
+                    context.fill();
+                    context.lineWidth = 2.8;
+                    context.strokeStyle = "#000000";
+                    context.stroke();
+                } else if (b.skinId === "rainbow" || b.skinId === "eternal_emperor") {
+                    const col = getRainbowColor(b.hueOffset || 0);
+                    context.shadowColor = col;
+                    context.shadowBlur = b.skinId === "eternal_emperor" ? 14 : 10;
+                    context.beginPath();
+                    context.roundRect(-5, -11, 10, 22, 5);
+                    context.fillStyle = col;
+                    context.fill();
+                    context.lineWidth = 1.6;
+                    context.strokeStyle = "#ffffff";
+                    context.stroke();
+                } else if (b.skinId === "thunder") {
+                    context.strokeStyle = "#fde047";
+                    context.lineWidth = 2.4;
+                    context.beginPath();
+                    context.moveTo(0, -12);
+                    context.lineTo(5, -4);
+                    context.lineTo(-4, 2);
+                    context.lineTo(3, 11);
+                    context.stroke();
+                } else if (b.skinId === "frost" || b.skinId === "jade_dragon" || b.skinId === "seraph" || b.skinId === "solar") {
+                    context.shadowColor = skin.bulletColor;
+                    context.shadowBlur = 10;
+                    context.beginPath();
+                    context.moveTo(0, -12);
+                    context.lineTo(6, 0);
+                    context.lineTo(0, 12);
+                    context.lineTo(-6, 0);
+                    context.closePath();
+                    context.fillStyle = skin.bulletColor;
+                    context.fill();
+                    context.lineWidth = 1.4;
+                    context.strokeStyle = "#ffffff";
+                    context.stroke();
+                } else {
+                    context.shadowColor = skin.bulletColor;
+                    context.shadowBlur = 9;
+                    context.beginPath();
+                    context.roundRect(-3.8, -10, 7.6, 20, 3.8);
+                    context.fillStyle = skin.bulletColor;
+                    context.fill();
+                    context.fillStyle = "#ffffff";
+                    context.fillRect(-1.3, -6, 2.6, 12);
+                }
+
+                context.restore();
+            }
+
+            // Đạn dạng kim của Boss Bạch Tuộc (-50 HP mỗi viên trúng)
+            function drawNeedleBullet(context, b) {
+                context.save();
+                context.translate(b.x, b.y);
+                context.rotate(b.angle + Math.PI / 2);
+
+                context.beginPath();
+                context.moveTo(0, -14);
+                context.lineTo(4.2, 4);
+                context.lineTo(0, 10);
+                context.lineTo(-4.2, 4);
+                context.closePath();
+
+                context.fillStyle = "#ff2a55";
+                context.fill();
+                context.lineWidth = 1.8;
+                context.strokeStyle = "#ffe4e6";
+                context.stroke();
+
+                context.restore();
+            }
+
+            // Xúc tu phóng ra khi Boss Bạch Tuộc nổi giận
+            function drawTentacle(context, t) {
+                context.save();
+                context.translate(t.x, t.y);
+                context.rotate(t.angle);
+
+                context.beginPath();
+                const segments = 6;
+                const totalLen = 34;
+                context.moveTo(0, -totalLen * 0.5);
+                for (let i = 1; i <= segments; i++) {
+                    const ratio = i / segments;
+                    const yPos = -totalLen * 0.5 + ratio * totalLen;
+                    const waveX = Math.sin(globalTime * 18 + t.phase + i * 1.1) * 5.5;
+                    const width = (1 - ratio * 0.55) * 7.5;
+                    context.lineTo(waveX + width, yPos);
+                }
+                for (let i = segments; i >= 1; i--) {
+                    const ratio = i / segments;
+                    const yPos = -totalLen * 0.5 + ratio * totalLen;
+                    const waveX = Math.sin(globalTime * 18 + t.phase + i * 1.1) * 5.5;
+                    const width = (1 - ratio * 0.55) * 7.5;
+                    context.lineTo(waveX - width, yPos);
+                }
+                context.closePath();
+
+                context.fillStyle = "#c026d3";
+                context.fill();
+                context.lineWidth = 2;
+                context.strokeStyle = "#fdf4ff";
+                context.stroke();
+
+                context.restore();
+            }
+
+            // Vẽ kẻ địch thường hoặc Boss (Boss 1: Chỉ Huy; Từ Boss 2 trở đi: Boss Bạch Tuộc)
+            function drawEnemy(context, e) {
+                context.save();
+                context.translate(e.x, e.y);
+
+                if (!e.isBoss) {
+                    context.beginPath();
+                    context.moveTo(0, e.radius + 4);
+                    context.lineTo(e.radius, -e.radius * 0.65);
+                    context.lineTo(0, -e.radius * 0.25);
+                    context.lineTo(-e.radius, -e.radius * 0.65);
+                    context.closePath();
+                    context.fillStyle = e.kind === "fast" ? "#f97316" : "#ef4444";
+                    context.fill();
+                    context.lineWidth = 1.8;
+                    context.strokeStyle = "#fecaca";
+                    context.stroke();
+
+                    context.beginPath();
+                    context.arc(0, -2, e.radius * 0.32, 0, Math.PI * 2);
+                    context.fillStyle = "#fef08a";
+                    context.fill();
+                } else if (e.isOctopus) {
+                    const enraged = e.enraged;
+                    const pulse = 1 + Math.sin(globalTime * (enraged ? 16 : 7)) * (enraged ? 0.08 : 0.03);
+                    context.scale(pulse, pulse);
+
+                    if (enraged) {
+                        context.shadowColor = "#e879f9";
+                        context.shadowBlur = 22;
+                    }
+
+                    for (let i = 0; i < 6; i++) {
+                        const tFrac = (i / 5) * 2 - 1;
+                        const baseX = tFrac * e.radius * 0.78;
+                        const wiggle = Math.sin(globalTime * (enraged ? 14 : 6) + i * 1.2) * (enraged ? 10 : 5);
+                        context.beginPath();
+                        context.moveTo(baseX - 6, e.radius * 0.25);
+                        context.quadraticCurveTo(baseX + wiggle, e.radius * 0.85, baseX - wiggle * 0.6, e.radius * 1.25);
+                        context.lineWidth = 8;
+                        context.lineCap = "round";
+                        context.strokeStyle = enraged ? "#d946ef" : "#9333ea";
+                        context.stroke();
+
+                        context.lineWidth = 2;
+                        context.strokeStyle = "#f5d0fe";
+                        context.stroke();
+                    }
+
+                    context.beginPath();
+                    context.ellipse(0, -4, e.radius * 0.95, e.radius * 0.82, 0, 0, Math.PI * 2);
+                    context.fillStyle = enraged ? "#86198f" : "#581c87";
+                    context.fill();
+                    context.lineWidth = 2.6;
+                    context.strokeStyle = enraged ? "#f472b6" : "#e879f9";
+                    context.stroke();
+
+                    context.fillStyle = enraged ? "#ff2a55" : "#fde047";
+                    context.beginPath();
+                    context.ellipse(-14, -2, 6, 4.5, -0.2, 0, Math.PI * 2);
+                    context.ellipse(14, -2, 6, 4.5, 0.2, 0, Math.PI * 2);
+                    context.fill();
+                } else {
+                    context.beginPath();
+                    context.moveTo(0, e.radius * 0.95);
+                    context.lineTo(e.radius, -e.radius * 0.45);
+                    context.lineTo(e.radius * 0.55, -e.radius * 0.9);
+                    context.lineTo(-e.radius * 0.55, -e.radius * 0.9);
+                    context.lineTo(-e.radius, -e.radius * 0.45);
+                    context.closePath();
+                    context.fillStyle = "#be123c";
+                    context.fill();
+                    context.lineWidth = 2.4;
+                    context.strokeStyle = "#fda4af";
+                    context.stroke();
+
+                    context.beginPath();
+                    context.arc(0, 0, e.radius * 0.34, 0, Math.PI * 2);
+                    context.fillStyle = "#fbbf24";
+                    context.fill();
+                }
+
+                context.restore();
+            }
+
+            // =========================================================================
+            // 6. ĐỒNG BỘ GIAO DIỆN, TIỀN, KỶ LỤC & SKIN
+            // =========================================================================
+            function drawSkinPreviews() {
+                const canvases = document.querySelectorAll("canvas.skin-preview");
+                canvases.forEach((c) => {
+                    const skinId = c.getAttribute("data-preview") || "standard";
+                    const pCtx = c.getContext("2d");
+                    if (!pCtx) return;
+                    pCtx.clearRect(0, 0, c.width, c.height);
+                    drawShip(pCtx, c.width * 0.5, c.height * 0.56, 0.85, skinId, 0);
+                });
+            }
+
+            function setStartFeedback(msg, isError) {
+                if (!ui.startFeedback) return;
+                ui.startFeedback.textContent = msg || "";
+                ui.startFeedback.style.color = isError ? "#fca5a5" : "#6ee7b7";
+            }
+
+            function updateRecordIfNeeded() {
+                let changed = false;
+                if (wave > saveData.bestWave) {
+                    saveData.bestWave = wave;
+                    changed = true;
+                }
+                if (bossDefeatedCount > saveData.bestBosses) {
+                    saveData.bestBosses = bossDefeatedCount;
+                    changed = true;
+                }
+                if (changed) {
+                    safePersistSave(saveData);
+                }
+            }
+
+            function syncUI() {
+                const formattedMoney = "$" + saveData.money.toLocaleString("en-US");
+                if (ui.startMoney) ui.startMoney.textContent = formattedMoney;
+                if (ui.startBestWave) ui.startBestWave.textContent = String(saveData.bestWave);
+                if (ui.startBestBosses) ui.startBestBosses.textContent = String(saveData.bestBosses);
+                if (ui.hudMoney) ui.hudMoney.textContent = formattedMoney;
+                if (ui.hudWave) ui.hudWave.textContent = String(wave);
+                if (ui.btnSound) ui.btnSound.textContent = saveData.soundEnabled ? "🔊" : "🔇";
+
+                const hp = player ? Math.max(0, Math.round(player.hp)) : 100;
+                const maxHp = player ? player.maxHp : 100;
+                const hpPct = clamp((hp / Math.max(1, maxHp)) * 100, 0, 100);
+                if (ui.hudHpBar) ui.hudHpBar.style.width = hpPct.toFixed(1) + "%";
+                if (ui.hudHpText) ui.hudHpText.textContent = String(hp);
+
+                Object.keys(SKINS).forEach((skinId) => {
+                    const skin = SKINS[skinId];
+                    const card = document.getElementById("skinCard_" + skinId);
+                    const tag = document.getElementById("skinTag_" + skinId);
+                    const owned = saveData.ownedSkins.includes(skinId);
+                    const equipped = saveData.equippedSkin === skinId;
+
+                    if (card) {
+                        card.classList.toggle("equipped", equipped);
+                        card.classList.toggle("locked", !owned);
+                    }
+                    if (tag) {
+                        if (equipped) {
+                            tag.textContent = "Đang dùng";
+                        } else if (owned) {
+                            tag.textContent = "Trang bị";
+                        } else {
+                            tag.textContent = "$" + skin.price.toLocaleString("en-US");
+                        }
+                    }
+                });
+
+                const activeBoss = enemies.find((e) => e.isBoss && e.hp > 0);
+                if (activeBoss && gameState === STATE.PLAYING) {
+                    ui.bossHud.classList.add("active");
+                    const pct = clamp((activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100, 0, 100);
+                    ui.bossHpFill.style.width = pct.toFixed(1) + "%";
+                    ui.bossHpLabel.textContent = Math.ceil(pct) + "%";
+                    ui.bossNameLabel.textContent = activeBoss.isOctopus
+                        ? `BOSS BẠCH TUỘC #${activeBoss.bossIndex}${activeBoss.enraged ? " • NỔI GIẬN!" : ""}`
+                        : `BOSS CHỈ HUY #${activeBoss.bossIndex}`;
+                } else {
+                    ui.bossHud.classList.remove("active");
+                }
+
+                const isPlaying = gameState === STATE.PLAYING;
+                const isPaused = gameState === STATE.PAUSED;
+                const isGameOver = gameState === STATE.GAMEOVER;
+                const isStart = gameState === STATE.START;
+
+                ui.hud.classList.toggle("active", isPlaying || isPaused);
+                ui.startOverlay.classList.toggle("active", isStart);
+                ui.pauseOverlay.classList.toggle("active", isPaused);
+                ui.gameOverOverlay.classList.toggle("active", isGameOver);
+
+                audio.setMusicContext(gameState, Boolean(activeBoss), Boolean(activeBoss && activeBoss.enraged));
+            }
+
+            function handleSkinSelectOrBuy(skinId) {
+                audio.unlock();
+                const skin = SKINS[skinId];
+                if (!skin) return;
+
+                if (saveData.ownedSkins.includes(skinId)) {
+                    saveData.equippedSkin = skinId;
+                    if (player) {
+                        player.skinId = skinId;
+                    }
+                    safePersistSave(saveData);
+                    setStartFeedback("Đã trang bị: " + skin.name, false);
+                    syncUI();
+                    return;
+                }
+
+                if (saveData.money >= skin.price) {
+                    saveData.money -= skin.price;
+                    saveData.ownedSkins.push(skinId);
+                    saveData.equippedSkin = skinId;
+                    if (player) {
+                        player.skinId = skinId;
+                    }
+                    safePersistSave(saveData);
+                    audio.reward();
+                    setStartFeedback("Đã mua và trang bị " + skin.name + "!", false);
+                    syncUI();
+                } else {
+                    const thiếu = skin.price - saveData.money;
+                    setStartFeedback("Thiếu $" + thiếu.toLocaleString("en-US") + " để mua " + skin.name + ".", true);
+                }
+            }
+
+            function resetAllSavedProgress() {
+                audio.unlock();
+                const keepSound = saveData.soundEnabled;
+                saveData = defaultSave();
+                saveData.soundEnabled = keepSound;
+                safePersistSave(saveData);
+                setStartFeedback("Đã đặt lại tiền, skin và kỷ lục về mặc định.", false);
+                syncUI();
+            }
+
+            // =========================================================================
+            // 7. LOGIC TRẬN ĐẤU, THƯỞNG TIỀN, BOSS MẠNH DẦN & BOSS BẠCH TUỘC
+            // =========================================================================
+            function clearArenaEntities() {
+                playerBullets = [];
+                enemies = [];
+                enemyBullets = [];
+                pickups = [];
+                tentacles = [];
+                particles = [];
+                shakeTime = 0;
+                shakeIntensity = 0;
+                shakeX = 0;
+                shakeY = 0;
+                flashAlpha = 0;
+                bannerText = "";
+                bannerTimer = 0;
+                pointerActive = false;
+                pointerId = null;
+            }
+
+            function setupWave(waveNum, customBanner) {
+                wave = waveNum;
+                // Tăng đáng kể số lượng lính ở mỗi vòng để trận đánh lính dày đặc và sôi động hơn
+                enemiesToSpawn = 12 + wave * 5;
+                enemySpawnTimer = 0.35;
+                bossSpawnedInWave = false;
+                updateRecordIfNeeded();
+                const isBossWave = wave % 3 === 0;
+                bannerText = customBanner || (isBossWave ? `VÒNG ${wave} • BOSS SẮP TỚI` : `VÒNG ${wave}`);
+                bannerTimer = 1.65;
+                syncUI();
+            }
+
+            function startNewRun() {
+                try {
+                    audio.unlock();
+                    clearArenaEntities();
+                    player = {
+                        x: viewW * 0.5,
+                        y: viewH * 0.8,
+                        radius: 18,
+                        speed: 345,
+                        hp: 100,
+                        maxHp: 100,
+                        fireCooldown: 0,
+                        invulnTimer: 0.6,
+                        tilt: 0,
+                        skinId: saveData.equippedSkin || "standard"
+                    };
+                    bossDefeatedCount = 0;
+                    gameState = STATE.PLAYING;
+                    setStartFeedback("", false);
+                    setupWave(1);
+                } catch (_) {
+                    recoverToStart("Đã khôi phục về màn hình mở đầu an toàn.");
+                }
+            }
+
+            function recoverToStart(msg) {
+                gameState = STATE.START;
+                clearArenaEntities();
+                player = null;
+                if (msg) setStartFeedback(msg, true);
+                syncUI();
+            }
+
+            function goToStartScreen() {
+                // Xóa sạch rung lắc, nháy sáng, đạn, kẻ địch, vật phẩm và xúc tu khi về Mở đầu
+                gameState = STATE.START;
+                clearArenaEntities();
+                player = null;
+                setStartFeedback("", false);
+                syncUI();
+            }
+
+            function spawnRegularEnemy() {
+                const fast = Math.random() < 0.42;
+                const radius = fast ? 14 : 18;
+                const x = clamp(24 + Math.random() * (viewW - 48), radius + 8, viewW - radius - 8);
+                const hpScale = 1 + (wave - 1) * 0.13;
+                enemies.push({
+                    isBoss: false,
+                    isOctopus: false,
+                    kind: fast ? "fast" : "grunt",
+                    x,
+                    y: -radius - 12,
+                    vx: (Math.random() < 0.5 ? -1 : 1) * (fast ? 115 + wave * 3 : 62 + wave * 2),
+                    vy: fast ? 162 + wave * 6 : 106 + wave * 4,
+                    radius,
+                    hp: Math.round((fast ? 22 : 36) * hpScale),
+                    maxHp: Math.round((fast ? 22 : 36) * hpScale),
+                    fireTimer: 0.9 + Math.random() * 1.25
+                });
+            }
+
+            function spawnBoss() {
+                // Mỗi lần hạ Boss tăng bossDefeatedCount -> Boss sau mạnh hơn (máu, tốc độ, sát thương)
+                const bossIndex = bossDefeatedCount + 1;
+                const isOctopus = bossIndex >= 2; // Từ Boss 2 trở đi là Boss Bạch Tuộc
+                const powerMult = 1 + (bossIndex - 1) * 0.45;
+                const baseHp = isOctopus ? 420 : 280;
+                const maxHp = Math.round(baseHp * powerMult);
+
+                enemies.push({
+                    isBoss: true,
+                    isOctopus,
+                    bossIndex,
+                    x: viewW * 0.5,
+                    y: -56,
+                    targetY: Math.min(135, viewH * 0.22),
+                    vx: (102 + (bossIndex - 1) * 28) * (Math.random() < 0.5 ? 1 : -1),
+                    vy: 90,
+                    radius: isOctopus ? 38 : 34,
+                    hp: maxHp,
+                    maxHp,
+                    fireTimer: Math.max(0.52, 1.08 - (bossIndex - 1) * 0.08),
+                    enraged: false,
+                    enrageTimer: 0,
+                    enrageCooldown: Math.max(3.6, 5.4 - (bossIndex - 1) * 0.22)
+                });
+
+                bannerText = isOctopus
+                    ? `BOSS BẠCH TUỘC #${bossIndex} XUẤT HIỆN!`
+                    : `BOSS CHỈ HUY #${bossIndex} XUẤT HIỆN!`;
+                bannerTimer = 2.0;
+                audio.bossWarning();
+                syncUI();
+            }
+
+            function spawnParticles(x, y, color, count, speedMax) {
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const spd = 35 + Math.random() * (speedMax || 160);
+                    particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        life: 0.28 + Math.random() * 0.35,
+                        maxLife: 0.63,
+                        size: 2 + Math.random() * 3.2,
+                        color: color === "rainbow" ? getRainbowColor(i * 35) : color
+                    });
+                }
+            }
+
+            // Phóng nhiều xúc tu phủ rộng màn hình khi Boss Bạch Tuộc nổi giận nhưng luôn chừa khe hở để lách thoát
+            function launchOctopusEnrageTentacles(boss) {
+                if (!player) return;
+                boss.enraged = true;
+                boss.enrageTimer = 2.2;
+                shakeTime = Math.max(shakeTime, 0.32);
+                shakeIntensity = Math.max(shakeIntensity, 8);
+                flashAlpha = Math.max(flashAlpha, 0.16);
+                audio.bossWarning();
+
+                const tentacleCount = Math.min(13, 9 + Math.floor((boss.bossIndex - 2) / 2));
+                const margin = 22;
+                const usableW = Math.max(120, viewW - margin * 2);
+                const safeGapHalfWidth = Math.max(42, player.radius * 2.3);
+                const safeCenterX = clamp(player.x, margin + safeGapHalfWidth, viewW - margin - safeGapHalfWidth);
+
+                for (let i = 0; i < tentacleCount; i++) {
+                    const frac = tentacleCount === 1 ? 0.5 : i / (tentacleCount - 1);
+                    let finalX = margin + frac * usableW;
+
+                    if (Math.abs(finalX - safeCenterX) < safeGapHalfWidth) {
+                        finalX = finalX < safeCenterX ? safeCenterX - safeGapHalfWidth - 6 : safeCenterX + safeGapHalfWidth + 6;
+                        finalX = clamp(finalX, margin, viewW - margin);
+                    }
+
+                    const startY = boss.y + boss.radius * 0.65;
+                    const targetX = finalX + (safeCenterX - finalX) * 0.08;
+                    const targetY = viewH + 40;
+                    const angle = Math.atan2(targetY - startY, targetX - finalX) - Math.PI / 2;
+                    const speed = 250 + (boss.bossIndex - 2) * 28;
+                    const dmg = 34 + (boss.bossIndex - 2) * 8;
+
+                    tentacles.push({
+                        x: finalX,
+                        y: startY,
+                        vx: Math.sin(angle) * speed,
+                        vy: Math.cos(angle) * speed,
+                        angle,
+                        radius: 11,
+                        damage: dmg,
+                        phase: i * 0.85,
+                        life: 4.5
+                    });
+                }
+            }
+
+            function damagePlayer(amount, isNeedle) {
+                if (!player || gameState !== STATE.PLAYING) return;
+                if (!isNeedle && player.invulnTimer > 0) return;
+
+                // Đạn dạng kim của Boss Bạch Tuộc luôn trừ đúng -50 HP mỗi viên trúng
+                const actualDamage = isNeedle ? NEEDLE_DAMAGE : amount;
+                player.hp = Math.max(0, player.hp - actualDamage);
+                player.invulnTimer = isNeedle ? 0.45 : 0.75;
+                shakeTime = Math.max(shakeTime, isNeedle ? 0.34 : 0.25);
+                shakeIntensity = Math.max(shakeIntensity, isNeedle ? 9 : 6);
+                flashAlpha = Math.max(flashAlpha, 0.22);
+                audio.hurt();
+                spawnParticles(player.x, player.y, "#fb7185", 14, 170);
+
+                if (player.hp <= 0) {
+                    updateRecordIfNeeded();
+                    gameState = STATE.GAMEOVER;
+                    if (ui.gameOverSummary) {
+                        ui.gameOverSummary.textContent =
+                            "Đạt tới Vòng " + wave + " • Tiền hiện có: $" + saveData.money.toLocaleString("en-US");
+                    }
+                }
+                syncUI();
+            }
+
+            function handleEnemyDestroyed(enemy, index) {
+                enemies.splice(index, 1);
+                audio.explosion();
+
+                if (enemy.isBoss) {
+                    bossDefeatedCount += 1;
+                    saveData.money += BOSS_REWARD;
+                    updateRecordIfNeeded();
+                    safePersistSave(saveData);
+                    audio.reward();
+                    shakeTime = Math.max(shakeTime, 0.42);
+                    shakeIntensity = Math.max(shakeIntensity, 12);
+                    flashAlpha = Math.max(flashAlpha, 0.25);
+                    spawnParticles(enemy.x, enemy.y, enemy.isOctopus ? "#e879f9" : "#fbbf24", 34, 240);
+                    bannerText = `+$${BOSS_REWARD} HẠ BOSS`;
+                    bannerTimer = 1.5;
+                    syncUI();
+                } else {
+                    const skin = player ? SKINS[player.skinId] || SKINS.standard : SKINS.standard;
+                    const burstColor = skin.explosionColor || (enemy.kind === "fast" ? "#fb923c" : "#f87171");
+                    spawnParticles(enemy.x, enemy.y, burstColor, 14, 155);
+                }
+            }
+
+            function firePlayerBullet() {
+                if (!player) return;
+                const skinId = player.skinId || "standard";
+                const skin = SKINS[skinId] || SKINS.standard;
+                const speed = skin.speed || 620;
+                const damage = skin.damage || 16;
+
+                playerBullets.push({
+                    x: player.x,
+                    y: player.y - player.radius - 6,
+                    vx: 0,
+                    vy: -speed,
+                    radius: 6,
+                    damage,
+                    skinId,
+                    hueOffset: (playerBullets.length * 42) % 360
+                });
+                audio.shoot(skinId);
+            }
+
+            // =========================================================================
+            // 8. VÒNG LẶP CẬP NHẬT & VẼ CHÍNH
+            // =========================================================================
+            function update(dt) {
+                globalTime += dt;
+
+                // Nền sao vũ trụ luôn chạy nhẹ nhàng ngay cả ở màn hình mở đầu
+                const starBoost = gameState === STATE.PLAYING ? 1 : 0.45;
+                for (const s of stars) {
+                    s.y += s.speed * starBoost * dt;
+                    if (s.y > viewH + 6) {
+                        s.y = -6;
+                        s.x = Math.random() * viewW;
+                    }
+                }
+
+                if (gameState !== STATE.PLAYING || !player) {
+                    if (gameState === STATE.START) {
+                        shakeTime = 0;
+                        shakeIntensity = 0;
+                        shakeX = 0;
+                        shakeY = 0;
+                        flashAlpha = 0;
+                    }
+                    return;
+                }
+
+                if (shakeTime > 0) {
+                    shakeTime = Math.max(0, shakeTime - dt);
+                    const mag = shakeIntensity * (shakeTime / 0.42);
+                    shakeX = (Math.random() - 0.5) * 2 * mag;
+                    shakeY = (Math.random() - 0.5) * 2 * mag;
+                } else {
+                    shakeIntensity = 0;
+                    shakeX = 0;
+                    shakeY = 0;
+                }
+
+                if (flashAlpha > 0) {
+                    flashAlpha = Math.max(0, flashAlpha - dt * 0.9);
+                }
+                if (bannerTimer > 0) {
+                    bannerTimer = Math.max(0, bannerTimer - dt);
+                }
+                if (player.invulnTimer > 0) {
+                    player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+                }
+                if (player.fireCooldown > 0) {
+                    player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+                }
+
+                // Di chuyển bàn phím (mũi tên / WASD)
+                let moveX = 0;
+                let moveY = 0;
+                if (keys["ArrowLeft"] || keys["KeyA"]) moveX -= 1;
+                if (keys["ArrowRight"] || keys["KeyD"]) moveX += 1;
+                if (keys["ArrowUp"] || keys["KeyW"]) moveY -= 1;
+                if (keys["ArrowDown"] || keys["KeyS"]) moveY += 1;
+
+                if (moveX !== 0 || moveY !== 0) {
+                    const len = Math.hypot(moveX, moveY);
+                    moveX /= len;
+                    moveY /= len;
+                    player.x += moveX * player.speed * dt;
+                    player.y += moveY * player.speed * dt;
+                    player.tilt = moveX;
+                } else if (!pointerActive) {
+                    player.tilt *= Math.pow(0.001, dt);
+                }
+
+                player.x = clamp(player.x, player.radius + 8, viewW - player.radius - 8);
+                player.y = clamp(player.y, viewH * 0.22, viewH - player.radius - 14);
+
+                // Chiến cơ tự động bắn liên tục khi đang chơi và không tạm dừng
+                if (gameState === STATE.PLAYING && player.fireCooldown <= 0) {
+                    firePlayerBullet();
+                    player.fireCooldown = 0.17;
+                }
+
+                // Sinh kẻ địch, Boss & thưởng vòng (+$50) + thưởng hạ Boss (+$300)
+                if (enemiesToSpawn > 0) {
+                    enemySpawnTimer -= dt;
+                    if (enemySpawnTimer <= 0) {
+                        const batchCount = Math.min(enemiesToSpawn, wave >= 2 && Math.random() < 0.45 ? 2 : 1);
+                        for (let bIdx = 0; bIdx < batchCount; bIdx++) {
+                            spawnRegularEnemy();
+                        }
+                        enemiesToSpawn -= batchCount;
+                        enemySpawnTimer = Math.max(0.24, 0.72 - wave * 0.03);
+                    }
+                } else if (!bossSpawnedInWave && enemies.length === 0) {
+                    if (wave % 3 === 0) {
+                        bossSpawnedInWave = true;
+                        spawnBoss();
+                    } else {
+                        saveData.money += ROUND_REWARD;
+                        safePersistSave(saveData);
+                        audio.reward();
+                        setupWave(wave + 1, `THẮNG VÒNG ${wave} +$${ROUND_REWARD}`);
+                    }
+                } else if (bossSpawnedInWave && enemies.length === 0) {
+                    // Hạ Boss ở cuối vòng: cộng thưởng vòng (+$50), tổng nhận +$350 cùng Boss
+                    saveData.money += ROUND_REWARD;
+                    safePersistSave(saveData);
+                    audio.reward();
+                    const totalWaveBossBonus = ROUND_REWARD + BOSS_REWARD;
+                    setupWave(
+                        wave + 1,
+                        `QUA VÒNG ${wave}: +$${ROUND_REWARD} VÒNG + $${BOSS_REWARD} BOSS (+$${totalWaveBossBonus})`
+                    );
+                }
+
+                // Đạn người chơi
+                for (let i = playerBullets.length - 1; i >= 0; i--) {
+                    const b = playerBullets[i];
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+                    if (b.y < -30 || b.x < -30 || b.x > viewW + 30) {
+                        playerBullets.splice(i, 1);
+                    }
+                }
+
+                // Kẻ địch & Boss
+                let bossHpChanged = false;
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const e = enemies[i];
+
+                    if (!e.isBoss) {
+                        e.x += e.vx * dt;
+                        e.y += e.vy * dt;
+                        if (e.x < e.radius + 8) {
+                            e.x = e.radius + 8;
+                            e.vx = Math.abs(e.vx);
+                        } else if (e.x > viewW - e.radius - 8) {
+                            e.x = viewW - e.radius - 8;
+                            e.vx = -Math.abs(e.vx);
+                        }
+
+                        e.fireTimer -= dt;
+                        if (e.fireTimer <= 0 && e.y > 20 && e.y < viewH * 0.65) {
+                            e.fireTimer = Math.max(1.1, 2.3 - wave * 0.08);
+                            const ang = Math.atan2(player.y - e.y, player.x - e.x);
+                            const spd = 210 + wave * 10;
+                            enemyBullets.push({
+                                isNeedle: false,
+                                x: e.x,
+                                y: e.y + e.radius * 0.5,
+                                vx: Math.cos(ang) * spd,
+                                vy: Math.sin(ang) * spd,
+                                angle: ang,
+                                radius: 5,
+                                damage: 12 + wave * 2
+                            });
+                        }
+
+                        if (e.y > viewH + e.radius + 24) {
+                            enemies.splice(i, 1);
+                            continue;
+                        }
+                    } else {
+                        if (e.y < e.targetY) {
+                            e.y += e.vy * dt;
+                        } else {
+                            const speedMult = e.enraged ? 1.45 : 1;
+                            e.x += e.vx * speedMult * dt;
+                            if (e.x < e.radius + 14) {
+                                e.x = e.radius + 14;
+                                e.vx = Math.abs(e.vx);
+                            } else if (e.x > viewW - e.radius - 14) {
+                                e.x = viewW - e.radius - 14;
+                                e.vx = -Math.abs(e.vx);
+                            }
+                        }
+
+                        const prevEnraged = e.enraged;
+                        if (e.enraged) {
+                            e.enrageTimer -= dt;
+                            if (e.enrageTimer <= 0) {
+                                e.enraged = false;
+                            }
+                        }
+                        if (prevEnraged !== e.enraged) {
+                            bossHpChanged = true;
+                        }
+
+                        if (e.isOctopus) {
+                            e.enrageCooldown -= dt;
+                            if (e.enrageCooldown <= 0 && e.y >= e.targetY - 10) {
+                                e.enrageCooldown = Math.max(3.6, 5.4 - (e.bossIndex - 2) * 0.22);
+                                launchOctopusEnrageTentacles(e);
+                                bossHpChanged = true;
+                            }
+
+                            e.fireTimer -= dt;
+                            if (e.fireTimer <= 0 && e.y >= e.targetY - 15) {
+                                e.fireTimer = Math.max(0.52, 1.08 - (e.bossIndex - 2) * 0.08);
+                                const baseAng = Math.atan2(player.y - e.y, player.x - e.x);
+                                const spreadCount = e.enraged ? 3 : 2;
+                                const spreadStep = 0.17;
+                                const needleSpd = 295 + (e.bossIndex - 2) * 24;
+
+                                for (let k = 0; k < spreadCount; k++) {
+                                    const offset = (k - (spreadCount
